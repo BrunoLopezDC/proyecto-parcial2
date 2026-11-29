@@ -15,6 +15,7 @@ jobs:
         run: docker compose -f docker-compose.test.yml run --rm backend-tests
 
       - name: Run Playwright (API + UI)
+        if: always()
         run: docker compose -f docker-compose.test.yml run --rm e2e
 
       - name: Stop test services
