@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Usuarios</title>
+</head>
+<body>
+  <main>
+    <section id="login-view" hidden>
+      <h1>Iniciar sesión</h1>
+      <form id="login-form">
+        <label for="login-email">Email</label>
+        <input id="login-email" data-testid="login-email" type="email" required>
+
+        <label for="login-password">Contraseña</label>
+        <input id="login-password" data-testid="login-password" type="password" required>
+
+        <button type="submit" data-testid="login-submit">Entrar</button>
+      </form>
+      <p data-testid="login-error" id="login-error"></p>
+      <p data-testid="login-message" id="login-message"></p>
+      <p>¿No tienes cuenta? <button type="button" data-testid="go-register" id="go-register">Registrarse</button></p>
+    </section>
+
+    <section id="register-view" hidden>
+      <h1>Registro</h1>
+      <form id="register-form">
+        <label for="register-name">Nombre</label>
+        <input id="register-name" data-testid="register-name" type="text" required>
+
+        <label for="register-email">Email</label>
+        <input id="register-email" data-testid="register-email" type="email" required>
+
+        <label for="register-password">Contraseña</label>
+        <input id="register-password" data-testid="register-password" type="password" required>
+
+        <button type="submit" data-testid="register-submit">Crear cuenta</button>
+      </form>
+      <p data-testid="register-error" id="register-error"></p>
+      <p>¿Ya tienes cuenta? <button type="button" data-testid="go-login" id="go-login">Iniciar sesión</button></p>
+    </section>
+
+    <section id="users-view" hidden>
+      <h1>Usuarios</h1>
+      <button type="button" data-testid="logout" id="logout">Cerrar sesión</button>
+
+      <h2>Crear usuario</h2>
+      <form id="create-form">
+        <label for="create-name">Nombre</label>
+        <input id="create-name" data-testid="create-name" type="text" required>
+
+        <label for="create-email">Email</label>
+        <input id="create-email" data-testid="create-email" type="email" required>
+
+        <label for="create-password">Contraseña</label>
+        <input id="create-password" data-testid="create-password" type="password" required>
+
+        <button type="submit" data-testid="create-submit">Crear</button>
+      </form>
+      <p data-testid="create-error" id="create-error"></p>
+
+      <h2>Lista</h2>
+      <p data-testid="users-error" id="users-error"></p>
+      <ul data-testid="users-list" id="users-list"></ul>
+    </section>
+  </main>
+
+  <script src="app.js"></script>
+</body>
+</html>

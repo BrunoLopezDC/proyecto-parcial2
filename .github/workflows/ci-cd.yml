@@ -1,0 +1,90 @@
+name: CI/CD
+
+on: push
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build and start test services
+        run: docker compose -f docker-compose.test.yml up -d --build backend frontend
+
+      - name: Run Jest (backend)
+        run: docker compose -f docker-compose.test.yml run --rm backend-tests
+
+      - name: Run Playwright (API + UI)
+        run: docker compose -f docker-compose.test.yml run --rm e2e
+
+      - name: Stop test services
+        if: always()
+        run: docker compose -f docker-compose.test.yml down -v
+
+  deploy:
+    needs: test
+    runs-on: ubuntu-latest
+    steps:
+      - name: Deploy to EC2
+        env:
+          EC2_HOST: ${{ secrets.EC2_HOST }}
+          EC2_USER: ${{ secrets.EC2_USER }}
+          EC2_SSH_KEY: ${{ secrets.EC2_SSH_KEY }}
+          REPO_NAME: ${{ github.event.repository.name }}
+        run: |
+          mkdir -p ~/.ssh
+          printf '%s\n' "$EC2_SSH_KEY" > ~/.ssh/ec2_key
+          chmod 600 ~/.ssh/ec2_key
+          ssh-keyscan -H "$EC2_HOST" >> ~/.ssh/known_hosts 2>/dev/null
+          ssh -i ~/.ssh/ec2_key "$EC2_USER@$EC2_HOST" \
+            "cd \"\$HOME/$REPO_NAME\" && git pull --ff-only && docker compose up -d --build"
+
+  report:
+    needs: [test, deploy]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - name: Send pipeline result to OpenObserve
+        env:
+          OPENOBSERVE_URL: ${{ secrets.OPENOBSERVE_URL }}
+          OPENOBSERVE_ORG: ${{ secrets.OPENOBSERVE_ORG }}
+          OPENOBSERVE_USER: ${{ secrets.OPENOBSERVE_USER }}
+          OPENOBSERVE_PASSWORD: ${{ secrets.OPENOBSERVE_PASSWORD }}
+          TEST_RESULT: ${{ needs.test.result }}
+          DEPLOY_RESULT: ${{ needs.deploy.result }}
+        run: |
+          if [ "$TEST_RESULT" != "success" ]; then
+            EVENT="tests_failed"
+          elif [ "$DEPLOY_RESULT" = "success" ]; then
+            EVENT="deploy_completed"
+          else
+            EVENT="tests_passed"
+          fi
+
+          TIMESTAMP=$(date -u +"%Y-%m-%dT%H:%M:%SZ")
+          BASE_URL="${OPENOBSERVE_URL%/}"
+
+          jq -n \
+            --arg test_result "$TEST_RESULT" \
+            --arg deploy_result "$DEPLOY_RESULT" \
+            --arg commit_sha "${{ github.sha }}" \
+            --arg branch "${{ github.ref_name }}" \
+            --arg actor "${{ github.actor }}" \
+            --arg event "$EVENT" \
+            --arg timestamp "$TIMESTAMP" \
+            '{
+              test_result: $test_result,
+              deploy_result: $deploy_result,
+              commit_sha: $commit_sha,
+              branch: $branch,
+              actor: $actor,
+              event: $event,
+              timestamp: $timestamp
+            }' > pipeline.json
+
+          curl --fail --silent --show-error \
+            --user "$OPENOBSERVE_USER:$OPENOBSERVE_PASSWORD" \
+            --header "Content-Type: application/json" \
+            --request POST \
+            "$BASE_URL/api/$OPENOBSERVE_ORG/ci_pipeline/_json" \
+            --data @pipeline.json

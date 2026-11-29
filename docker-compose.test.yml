@@ -1,0 +1,59 @@
+services:
+  backend:
+    build:
+      context: ./backend
+    expose:
+      - "3000"
+    environment:
+      JWT_SECRET: test-secret
+      DB_PATH: /tmp/test.db
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "node",
+          "-e",
+          "fetch('http://127.0.0.1:3000/health').then((r) => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))",
+        ]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  frontend:
+    build:
+      context: ./frontend
+    expose:
+      - "80"
+    depends_on:
+      backend:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "-", "http://127.0.0.1/"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  backend-tests:
+    image: node:22-bookworm
+    working_dir: /app
+    volumes:
+      - ./backend:/app
+      - backend-test-node-modules:/app/node_modules
+    command: sh -c "npm ci && npm test"
+
+  e2e:
+    image: mcr.microsoft.com/playwright:v1.65.1-noble
+    working_dir: /e2e
+    volumes:
+      - ./e2e:/e2e
+      - e2e-node-modules:/e2e/node_modules
+    environment:
+      FRONTEND_URL: http://frontend
+    depends_on:
+      frontend:
+        condition: service_healthy
+    command: sh -c "npm ci && npx playwright test"
+
+volumes:
+  backend-test-node-modules:
+  e2e-node-modules:
