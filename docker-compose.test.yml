@@ -39,7 +39,7 @@ services:
     volumes:
       - ./backend:/app
       - backend-test-node-modules:/app/node_modules
-    command: sh -c "npm ci && npm test"
+    command: sh -c "npm ci && npm test -- --json --outputFile=jest-results.json"
 
   e2e:
     image: mcr.microsoft.com/playwright:v1.65.1-noble

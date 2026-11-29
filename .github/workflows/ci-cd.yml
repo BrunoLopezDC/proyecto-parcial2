@@ -22,6 +22,120 @@ jobs:
         if: always()
         run: docker compose -f docker-compose.test.yml down -v
 
+      - name: Report test results to OpenObserve
+        if: always()
+        continue-on-error: true
+        env:
+          OPENOBSERVE_URL: ${{ secrets.OPENOBSERVE_URL }}
+          OPENOBSERVE_ORG: ${{ secrets.OPENOBSERVE_ORG }}
+          OPENOBSERVE_USER: ${{ secrets.OPENOBSERVE_USER }}
+          OPENOBSERVE_PASSWORD: ${{ secrets.OPENOBSERVE_PASSWORD }}
+        run: |
+          TIMESTAMP=$(TZ=America/Mexico_City date +"%Y-%m-%dT%H:%M:%S%:z")
+
+          if [ -f e2e/results.json ]; then
+            PW_ARGS=(--slurpfile pw e2e/results.json)
+          else
+            PW_ARGS=(--argjson pw '[]')
+          fi
+
+          if [ -f backend/jest-results.json ]; then
+            JEST_ARGS=(--slurpfile jest backend/jest-results.json)
+          else
+            JEST_ARGS=(--argjson jest '[]')
+          fi
+
+          jq -n "${PW_ARGS[@]}" "${JEST_ARGS[@]}" \
+            --arg commit_sha "$GITHUB_SHA" \
+            --arg branch "$GITHUB_REF_NAME" \
+            --arg actor "$GITHUB_ACTOR" \
+            --arg timestamp "$TIMESTAMP" '
+            def walk_suites($suite; $ancestors):
+              ($ancestors + [$suite.title]) as $path
+              | (
+                  ($suite.specs // [])[]
+                  | . as $spec
+                  | ($spec.tests // [])[]
+                  | . as $test
+                  | ($test.results // []) as $results
+                  | ($results | last) as $result
+                  | (
+                      [
+                        ($test.annotations // [])[],
+                        ($result.annotations // [])[]
+                      ]
+                      | map(select(.type == "http"))
+                      | last
+                    ) as $annotation
+                  | (
+                      if $annotation then
+                        ($annotation.description | try fromjson catch {})
+                      else
+                        {}
+                      end
+                    ) as $http
+                  | {
+                      suite: (
+                        if (($spec.file // $suite.file // "") | test("api\\.spec\\.js$"))
+                        then "playwright_api"
+                        else "playwright_ui"
+                        end
+                      ),
+                      test_name: (($path[1:] + [$spec.title]) | join(" > ")),
+                      test_result: (if $test.status == "expected" then "passed" else "failed" end),
+                      method: ($http.method // ""),
+                      endpoint: ($http.endpoint // ""),
+                      status_code: ($http.status_code // ""),
+                      response_ms: ($http.response_ms // ($result.duration // 0)),
+                      duration_ms: ($result.duration // 0),
+                      commit_sha: $commit_sha,
+                      branch: $branch,
+                      actor: $actor,
+                      timestamp: $timestamp
+                    }
+                ),
+                (($suite.suites // [])[] | walk_suites(.; $path))
+            ;
+
+            def jest_records:
+              ($jest[0] // {})
+              | (.testResults // [])[]
+              | .assertionResults[]?
+              | {
+                  suite: "jest",
+                  test_name: (((.ancestorTitles // []) + [.title]) | join(" > ")),
+                  test_result: (if .status == "passed" then "passed" else "failed" end),
+                  method: "",
+                  endpoint: "",
+                  status_code: "",
+                  response_ms: (.duration // 0),
+                  duration_ms: (.duration // 0),
+                  commit_sha: $commit_sha,
+                  branch: $branch,
+                  actor: $actor,
+                  timestamp: $timestamp
+                }
+            ;
+
+            [
+              (($pw[0] // {}) | (.suites // [])[] | walk_suites(.; [])),
+              jest_records
+            ]
+          ' > /tmp/ci_test_results.json
+
+          if [ "$(jq length /tmp/ci_test_results.json)" -eq 0 ]; then
+            echo "No test results to send"
+            exit 0
+          fi
+
+          BASE_URL="${OPENOBSERVE_URL%/}"
+          curl --fail --silent --show-error \
+            --user "$OPENOBSERVE_USER:$OPENOBSERVE_PASSWORD" \
+            --header "Content-Type: application/json" \
+            --request POST \
+            "$BASE_URL/api/$OPENOBSERVE_ORG/ci_test_results/_json" \
+            --data @/tmp/ci_test_results.json
+
   deploy:
     needs: test
     runs-on: ubuntu-latest

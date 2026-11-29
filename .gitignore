@@ -21,6 +21,10 @@ playwright-report/
 blob-report/
 playwright/.cache/
 
+# CI test reports
+e2e/results.json
+backend/jest-results.json
+
 # Logs
 logs/
 *.log

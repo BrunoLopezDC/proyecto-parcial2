@@ -6,7 +6,7 @@ module.exports = defineConfig({
   workers: 1,
   reporter: [
     ['list'],
-    ['json', { outputFile: 'test-results/results.json' }],
+    ['json', { outputFile: 'results.json' }],
   ],
   use: {
     baseURL: process.env.FRONTEND_URL || 'http://localhost:80',
