@@ -62,7 +62,7 @@ jobs:
             EVENT="tests_passed"
           fi
 
-          TIMESTAMP=$(date -u +"%Y-%m-%dT%H:%M:%SZ")
+          TIMESTAMP=$(TZ=America/Mexico_City date +"%Y-%m-%dT%H:%M:%S%:z")
           BASE_URL="${OPENOBSERVE_URL%/}"
 
           jq -n \
